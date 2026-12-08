@@ -160,7 +160,19 @@ internal object InlineAnalysisCard {
             if (view is ViewGroup) for (i in 0 until view.childCount) find(view.getChildAt(i), depth + 1)?.let { return it }
             return null
         }
-        return find(root, 0)
+        find(root, 0)?.let { return it }
+        // Fallback for image/sticker bubbles when the host ViewHolder does not expose getMainContainerView.
+        val minMediaEdge = dp(root, 48)
+        val images = mutableListOf<android.widget.ImageView>()
+        fun collectImages(view: View, depth: Int) {
+            if (depth > 24 || view.visibility != View.VISIBLE) return
+            if (view is android.widget.ImageView && view.width >= minMediaEdge && view.height >= minMediaEdge) {
+                images += view
+            }
+            if (view is ViewGroup) for (i in 0 until view.childCount) collectImages(view.getChildAt(i), depth + 1)
+        }
+        collectImages(root, 0)
+        return images.maxByOrNull { it.width.toLong() * it.height }
     }
 
     private fun isInside(view: View, root: View): Boolean {

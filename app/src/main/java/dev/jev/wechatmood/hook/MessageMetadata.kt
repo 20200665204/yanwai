@@ -11,6 +11,17 @@ data class MessageMetadata(val type: Int, val isSend: Int, val content: String, 
     }
     fun quotedMessage() = quoteReply?.quoted
     fun isAnalysisContent() = type in setOf(1, 34) || quoteReply != null
+    fun isImageOrSticker() = isSend == 0 && talker.isNotBlank() && messageId > 0 && type in setOf(3, 47)
+    fun mediaKind(): String? = when (type) {
+        3 -> "image"
+        47 -> "sticker"
+        else -> null
+    }
+    fun mediaPlaceholderText(): String? = when (type) {
+        3 -> "[图片]"
+        47 -> "[表情包]"
+        else -> null
+    }
     fun incomingText(): String? = if (isSend == 0) plainText() else null
     /** 默认只认文本、语音和可读引用；allowMedia 打开后图片、表情和引用媒体也能作为「帮我回」的目标。 */
     fun isReplyTarget(allowMedia: Boolean = false): Boolean = isSend == 0 && talker.isNotBlank() && messageId > 0 &&

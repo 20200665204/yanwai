@@ -216,7 +216,7 @@ object AnalysisState {
         zone: ZoneId,
     ) {
         out.put("message", requireNotNull(MessagePolicy.textOrNull(input.text)) { "消息为空或超过 1000 字符" })
-            .put("message_source", if (input.voice != null) "voice_transcript" else if (input.quoted != null) "quoted_reply" else "text")
+            .put("message_source", messageSource(input))
             .put("quoted_message", orderedQuote(input.quoted))
             .put("speaker", input.speaker)
             .put("message_id", input.messageId.takeIf { it > 0 })
@@ -284,7 +284,7 @@ object AnalysisState {
         val coverage = input.coverage
         return JSONObject()
             .put("message", requireNotNull(MessagePolicy.textOrNull(input.text)) { "消息为空或超过 1000 字符" })
-            .put("message_source", if (input.voice != null) "voice_transcript" else if (input.quoted != null) "quoted_reply" else "text")
+            .put("message_source", messageSource(input))
             .put("quoted_message", quote(input.quoted))
             .put("speaker", input.speaker).put("message_id", input.messageId.takeIf { it > 0 } ?: JSONObject.NULL)
             .put("sent_at_ms", input.createdAt.takeIf { it > 0 } ?: JSONObject.NULL)
@@ -301,6 +301,19 @@ object AnalysisState {
                 .put("oldest_sent_at", context.firstOrNull()?.let { local(it.createdAt) } ?: JSONObject.NULL)
                 .put("latest_sent_at", last?.let { local(it.createdAt) } ?: JSONObject.NULL))
             .put("time_note", TIME_NOTE)
+            .apply {
+                if (input.mediaType != null) {
+                    val label = if (input.mediaType == "sticker") "表情包" else "图片"
+                    put("media_note", "当前消息是一张$label，随输入附带的图像即该气泡画面。请结合画面内容、图中文字与前文语境判断发送者情绪与意图，不要脱离画面凭空猜测。")
+                }
+            }
+    }
+
+    private fun messageSource(input: AnalysisInput): String = when {
+        input.mediaType != null -> input.mediaType
+        input.voice != null -> "voice_transcript"
+        input.quoted != null -> "quoted_reply"
+        else -> "text"
     }
 
 }

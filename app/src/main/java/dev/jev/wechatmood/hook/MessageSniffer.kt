@@ -41,6 +41,10 @@ object MessageSniffer {
     private data class PendingCard(val observer: ViewTreeObserver, val listener: ViewTreeObserver.OnPreDrawListener)
     private val pendingCards = mutableMapOf<View, PendingCard>()
     private var idleTicks = 0
+    private var lastMultimodalEnabled: Boolean? = null
+    private val capturedMediaImages = object : LinkedHashMap<Long, String>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, String>?): Boolean = size > 32
+    }
     private data class RecordsSnapshot(val signature: Long, val rows: List<Pair<View, BoundMessage>>)
     /** 静止画面下 records() 的产物完全一致，签名相同就直接复用，省掉每 tick 的反射与上下文重建。 */
     private var recordsSnapshot: RecordsSnapshot? = null
@@ -126,7 +130,8 @@ object MessageSniffer {
                                         val getItem = adapter.javaClass.getMethod("getItem", Int::class.javaPrimitiveType)
                                         val current = MessageMetadata.read(getItem.invoke(adapter, position))
                                             ?: return@runCatching null
-                                        BoundMessage(current.talker, MessageContext.collect(current, position) { index ->
+                                        val allowMedia = ModulePrefs.analysisSettings()?.supportsMultimodalImage == true
+                                        BoundMessage(current.talker, MessageContext.collect(current, position, allowMedia) { index ->
                                             MessageMetadata.read(getItem.invoke(adapter, index))
                                         }, WeakReference(adapter), position, current)
                                     }.getOrNull()
@@ -266,10 +271,29 @@ object MessageSniffer {
         val identity = ManualAnalysis.identity(input) ?: return false
         if (identity != ManualAnalysis.identity(expected) || !ModulePrefs.selectMessage(input)) return false
         val selected = ModulePrefs.analysisInput(input)
-        BubbleDecorator.request(selected)
-        SignalAnalyzer.retryFailure(selected.key)
+        val withMedia = if (selected.mediaType != null) attachMediaImage(rowForView(view) ?: view, selected) else selected
+        BubbleDecorator.request(withMedia)
+        SignalAnalyzer.retryFailure(withMedia.key)
         refresh()
         return true
+    }
+
+    private fun rowForView(view: View): View? {
+        val activity = active.get() ?: return null
+        val scope = chatNodes(activity.window.decorView)
+        val ancestors = generateSequence(view) { it.parent as? View }.toSet()
+        return records(scope).firstOrNull { it.first in ancestors }?.first
+    }
+
+    private fun attachMediaImage(row: View, input: AnalysisInput): AnalysisInput {
+        if (input.mediaType == null || !input.imageDataUrl.isNullOrBlank()) return input
+        val cached = synchronized(capturedMediaImages) { capturedMediaImages[input.messageId] }
+        if (cached != null) return input.copy(imageDataUrl = cached)
+        val captured = MediaImage.capture(row) ?: return input
+        if (input.messageId > 0) {
+            synchronized(capturedMediaImages) { capturedMediaImages[input.messageId] = captured }
+        }
+        return input.copy(imageDataUrl = captured)
     }
 
     fun replyTargetForView(view: View): MessageMetadata? {
@@ -445,7 +469,8 @@ object MessageSniffer {
                 val position = list.firstVisiblePosition + index
                 val item = runCatching { list.getItemAtPosition(position) }.getOrNull()
                 MessageMetadata.read(item)?.let { current ->
-                    records += row to BoundMessage(current.talker, MessageContext.collect(current, position) { previous ->
+                    val allowMedia = ModulePrefs.analysisSettings()?.supportsMultimodalImage == true
+                    records += row to BoundMessage(current.talker, MessageContext.collect(current, position, allowMedia) { previous ->
                         MessageMetadata.read(list.getItemAtPosition(previous))
                     }, position = position, metadata = current, listItem = item?.let(::WeakReference))
                 }
@@ -520,17 +545,30 @@ object MessageSniffer {
         } else VisibleConversationLearning.leave()
         chatScope.firstOrNull { it.javaClass.name == "com.tencent.mm.pluginsdk.ui.chat.ChatFooter" && isVisible(it) }
             ?.let { AnalysisPopup.bind(activity, it) }
+        val multimodalEnabled = ModulePrefs.analysisSettings()?.supportsMultimodalImage == true
+        if (lastMultimodalEnabled != null && lastMultimodalEnabled != multimodalEnabled) {
+            recordsSnapshot = null
+            synchronized(capturedMediaImages) { capturedMediaImages.clear() }
+            refreshVisibleAdapters(activity)
+        }
+        lastMultimodalEnabled = multimodalEnabled
         val enabled = ModulePrefs.isChatEnabled(talker)
-        val messages = records.sortedBy { (view, _) ->
+        val visibleRows = records.sortedBy { (view, _) ->
             IntArray(2).also { view.getLocationOnScreen(it) }[1]
-        }.mapNotNull { (_, message) -> message.input?.takeIf { it.talker == talker } }
-            .map(ModulePrefs::analysisInput).distinctBy { it.key }
-        val selected = messages.filter(ModulePrefs::shouldDisplay)
+        }.mapNotNull { (row, message) ->
+            val scoped = message.input?.takeIf { it.talker == talker }?.let(ModulePrefs::analysisInput)
+                ?: return@mapNotNull null
+            row to scoped
+        }.distinctBy { (_, input) -> input.key }
+        val messages = visibleRows.map { it.second }
+        val selectedRows = visibleRows.filter { (_, input) -> ModulePrefs.shouldDisplay(input) }
+        val selected = selectedRows.map { it.second }
         visibleKeys = selected.map { it.key }.toSet()
         SignalAnalyzer.reconcile(visibleKeys, talker)
-        for (message in selected) {
+        for ((row, message) in selectedRows) {
             val key = message.key
-            SignalAnalyzer.submit(message) { key in visibleKeys }
+            val prepared = if (message.mediaType != null) attachMediaImage(row, message) else message
+            SignalAnalyzer.submit(prepared) { key in visibleKeys }
         }
         BubbleDecorator.prune(messages, visibleKeys)
         var unsupported = 0

@@ -47,4 +47,17 @@ class MessageContextTest {
         assertEquals("bob", result.speaker)
         assertEquals("好的", result.text)
     }
+
+    @Test fun `image and sticker targets are collected only when multimodal media is enabled`() {
+        val rows = listOf(message("刚开完会", 1), message("怎么样？"),
+            MessageMetadata(47, 0, "<msg/>", "friend", messageId = 101, createdAt = 2000))
+        assertNull(MessageContext.collect(rows.last(), 2) { rows[it] })
+        val collected = MessageContext.collect(rows.last(), 2, allowMedia = true) { rows[it] }!!
+        assertEquals("[表情包]", collected.text)
+        assertEquals("sticker", collected.mediaType)
+        assertEquals(listOf("刚开完会", "怎么样？"), collected.context.map { it.text })
+        val state = dev.jev.wechatmood.analysis.AnalysisState.build(collected)
+        assertEquals("sticker", state.getString("message_source"))
+        assertTrue(state.getString("media_note").contains("表情包"))
+    }
 }

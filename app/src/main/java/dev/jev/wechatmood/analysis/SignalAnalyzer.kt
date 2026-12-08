@@ -41,6 +41,9 @@ object SignalAnalyzer {
     fun submit(input: AnalysisInput, stillVisible: () -> Boolean = { true }): String? {
         if (!ModulePrefs.canAnalyze(input)) return null
         if (MessagePolicy.textOrNull(input.text) == null) return null
+        if (input.mediaType != null && (ModulePrefs.analysisSettings()?.supportsMultimodalImage != true || input.imageDataUrl.isNullOrBlank())) {
+            return null
+        }
         val key = input.key
         queue.submit(input, stillVisible)
         return key

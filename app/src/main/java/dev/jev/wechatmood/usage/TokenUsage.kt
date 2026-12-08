@@ -18,8 +18,10 @@ data class TokenUsage(
             ?: usage.optJSONObject("input_tokens_details").count("cached_tokens")
             ?: usage.count("prompt_cache_hit_tokens") ?: usage.count("cached_tokens")
         val prompt = usage.count("prompt_tokens") ?: usage.count("input_tokens")
+            ?: usage.count("total_input_tokens")
             ?: sumKnown(hit, usage.count("prompt_cache_miss_tokens"))
-        return TokenUsage(prompt ?: input, usage.count("completion_tokens") ?: usage.count("output_tokens") ?: output,
+        return TokenUsage(prompt ?: input,
+            usage.count("completion_tokens") ?: usage.count("output_tokens") ?: usage.count("total_output_tokens") ?: output,
             hit ?: cached, usage.count("total_tokens") ?: reportedTotal)
     }
 }

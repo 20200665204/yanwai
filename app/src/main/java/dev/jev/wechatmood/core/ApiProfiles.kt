@@ -9,7 +9,7 @@ object ApiProfiles {
         // Preserve a 1.0.x account before the first save replaces the global active configuration.
         if (read("channel_${previous.id}_key") == null) {
             updates["channel_${previous.id}_key"] = read(ModulePrefs.KEY_API_KEY).orEmpty()
-            updates["channel_${previous.id}_endpoint"] = if (previous == JevProvider.CUSTOM) previousEndpoint else previous.endpoint
+            updates["channel_${previous.id}_endpoint"] = if (previous.allowsCustomEndpoint) previousEndpoint.ifBlank { previous.endpoint } else previous.endpoint
             updates["channel_${previous.id}_model"] = if (previous == JevProvider.CUSTOM)
                 read(ModulePrefs.KEY_API_MODEL).orEmpty().ifBlank { previous.model } else previous.model
         }

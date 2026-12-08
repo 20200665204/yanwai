@@ -77,4 +77,31 @@ class ApiSettingsTest {
         assertFalse(ApiSettings.fromInput("https://example.org/jev", " ").isConfigured)
         assertThrows(IllegalArgumentException::class.java) { ApiSettings.fromInput("", "test\nheader") }
     }
+
+    @Test fun `Gemini Decision preset supports official default, custom proxy, and safe preset switching`() {
+        val official = ApiSettings.fromInput("", "gm-key", "gemini_decision")
+        assertEquals(JevProvider.GEMINI_DECISION, official.provider)
+        assertEquals("https://generativelanguage.googleapis.com/v1beta/decisions", official.endpoint)
+        assertEquals("gemini-decision-1", official.model)
+        assertTrue(official.usesGeminiDecisions)
+        assertTrue(official.usesGoogleApiKeyHeader)
+        assertTrue(official.supportsMultimodalImage)
+
+        val migrated = ApiSettings.fromInput("https://generativelanguage.googleapis.com/v1beta", "gm-key")
+        assertEquals(JevProvider.GEMINI_DECISION, migrated.provider)
+        assertEquals("https://generativelanguage.googleapis.com/v1beta/decisions", migrated.endpoint)
+
+        val switchedFromTypeSafe = ApiSettings.fromInput(ApiSettings.DEFAULT_ENDPOINT, "gm-key", "gemini_decision")
+        assertEquals("https://generativelanguage.googleapis.com/v1beta/decisions", switchedFromTypeSafe.endpoint)
+
+        val customProxy = ApiSettings.fromInput("https://gemini-proxy.example.com/v1beta/decisions", "gm-key", "gemini_decision")
+        assertEquals(JevProvider.GEMINI_DECISION, customProxy.provider)
+        assertEquals("https://gemini-proxy.example.com/v1beta/decisions", customProxy.endpoint)
+        assertTrue(customProxy.usesGeminiDecisions)
+        assertTrue(customProxy.usesGoogleApiKeyHeader)
+
+        val openRouterDecisions = ApiSettings.fromInput("https://openrouter.ai/api/alpha/decisions", "or-key", "custom", "google/gemini-decision-1")
+        assertTrue(openRouterDecisions.usesGeminiDecisions)
+        assertFalse(openRouterDecisions.usesGoogleApiKeyHeader)
+    }
 }

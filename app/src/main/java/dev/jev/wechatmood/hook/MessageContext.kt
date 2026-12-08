@@ -7,9 +7,14 @@ import dev.jev.wechatmood.core.MessagePolicy
 
 /** Bounded local adapter reads only; keep whole messages and disclose holes in the evidence. */
 object MessageContext {
-    fun collect(message: MessageMetadata, position: Int, itemAt: (Int) -> MessageMetadata?): AnalysisInput? {
+    fun collect(message: MessageMetadata, position: Int, itemAt: (Int) -> MessageMetadata?): AnalysisInput? =
+        collect(message, position, allowMedia = false, itemAt = itemAt)
+
+    fun collect(message: MessageMetadata, position: Int, allowMedia: Boolean, itemAt: (Int) -> MessageMetadata?): AnalysisInput? {
         if (message.isSend != 0) return null
-        val text = message.analysisText() ?: return null
+        val mediaType = if (allowMedia && message.isImageOrSticker()) message.mediaKind() else null
+        val text = message.analysisText() ?: if (mediaType != null) message.mediaPlaceholderText() else null
+        if (text == null) return null
         val recent = mutableListOf<ContextMessage>()
         var scanned = 0
         var media = 0
@@ -42,6 +47,7 @@ object MessageContext {
         }
         return AnalysisInput(text, message.talker, recent.asReversed().toList(), message.messageId, message.speaker(),
             message.createdAt, ContextCoverage("loaded_page", scanned, media, missing, omittedText, invalidTime,
-                cursor >= 0 || omittedText > 0), voice = message.voiceSource(), quoted = message.quotedMessage())
+                cursor >= 0 || omittedText > 0), voice = message.voiceSource(), quoted = message.quotedMessage(),
+            mediaType = mediaType)
     }
 }

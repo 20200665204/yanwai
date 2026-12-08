@@ -66,4 +66,65 @@ class JevHttpClientTest {
             assertTrue(error.message!!.contains("额度"))
         }
     }
+
+    @Test fun `Gemini Decision encodes input array with image, uses Google key header, and records zero-output usage`() {
+        val body = """{"answers":{"emotion":{"type":"choice","choice":"happy","probabilities":{"happy":0.95,"calm":0.05},"confidence":0.95}},"usage":{"total_input_tokens":324,"total_output_tokens":0,"total_tokens":324}}"""
+        val recorded = mutableListOf<dev.jev.wechatmood.usage.TokenUsage>()
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(200).setBody(body))
+            server.start()
+            val settings = ApiSettings.fromInput(server.url("/v1beta/decisions").toString(), "gm-secret-key", "gemini_decision")
+            val mediaPayload = JSONObject()
+                .put("model", "gemini-decision-1")
+                .put("state", JSONObject().put("message", "[表情包]").put("message_source", "sticker"))
+                .put("questions", JSONObject().put("emotion", JSONObject().put("type", "choice")))
+                .put(JevHttpClient.MEDIA_IMAGE_KEY, "data:image/jpeg;base64,AAAA")
+            val client = JevHttpClient(recordUsage = { _, usage -> recorded += usage })
+            assertEquals(body, client.exchange(mediaPayload, settings))
+
+            val exchange = requireNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+            assertEquals("gm-secret-key", exchange.getHeader("x-goog-api-key"))
+            assertNull(exchange.getHeader("Authorization"))
+            val sent = JSONObject(exchange.body.readUtf8())
+            assertEquals("gemini-decision-1", sent.getString("model"))
+            assertFalse(sent.has("state"))
+            assertFalse(sent.has(JevHttpClient.MEDIA_IMAGE_KEY))
+            val input = sent.getJSONArray("input")
+            assertEquals(2, input.length())
+            assertEquals("text", input.getJSONObject(0).getString("type"))
+            assertTrue(input.getJSONObject(0).getString("text").contains("sticker"))
+            val imageBlock = input.getJSONObject(1)
+            assertEquals("image", imageBlock.getString("type"))
+            assertEquals("AAAA", imageBlock.getString("data"))
+            assertEquals("image/jpeg", imageBlock.getString("mime_type"))
+            assertEquals("low", imageBlock.getString("resolution"))
+            assertEquals(listOf(dev.jev.wechatmood.usage.TokenUsage(324L, 0L, null, 324L)), recorded)
+        }
+    }
+
+    @Test fun `Gemini Decision safety block error is mapped without leaking response body`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(400)
+                .setBody("""{"error":{"code":"safety","message":"blocked secret-gm-key"}}"""))
+            server.start()
+            val settings = ApiSettings.fromInput(server.url("/v1beta/decisions").toString(), "secret-gm-key", "gemini_decision")
+            val error = assertThrows(IllegalStateException::class.java) { JevHttpClient().exchange(payload, settings) }
+            assertTrue(error.message!!.contains("安全过滤"))
+            assertFalse(error.message!!.contains("secret-gm-key"))
+        }
+    }
+
+    @Test fun `System One transport strips internal media image field`() {
+        val body = """{"answers":{"emotion":{"type":"choice","choice":"calm","probabilities":{"calm":1.0},"confidence":1.0}}}"""
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(200).setBody(body))
+            server.start()
+            val settings = ApiSettings.fromInput(server.url("/jev").toString(), "fake-key", "custom", "custom-jev")
+            val mediaPayload = payload.put(JevHttpClient.MEDIA_IMAGE_KEY, "data:image/jpeg;base64,AAAA")
+            assertEquals(body, JevHttpClient().exchange(mediaPayload, settings))
+            val sent = JSONObject(requireNotNull(server.takeRequest(2, TimeUnit.SECONDS)).body.readUtf8())
+            assertTrue(sent.has("state"))
+            assertFalse(sent.has(JevHttpClient.MEDIA_IMAGE_KEY))
+        }
+    }
 }

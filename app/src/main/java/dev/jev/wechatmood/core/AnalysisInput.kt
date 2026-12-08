@@ -34,6 +34,8 @@ data class AnalysisInput(
     val background: dev.jev.wechatmood.reply.ContactBackground = dev.jev.wechatmood.reply.ContactBackground(),
     val backgroundReady: Boolean = true,
     val settingsFingerprint: String = "",
+    val mediaType: String? = null,
+    val imageDataUrl: String? = null,
 ) {
     /**
      * 界面每帧都会读一次。旧实现是计算属性，每次访问都要重建整串再做一次 SHA-256，
@@ -42,7 +44,8 @@ data class AnalysisInput(
      */
     val key: String by lazy {
         MoodStore.keyOf(text, talker, context, messageId, speaker, createdAt, coverage,
-            zoneId + (voice?.let { "|voice:${it.key}:$voiceState" } ?: "") + "|background:${background.revision}:$backgroundReady|settings:$settingsFingerprint", quoted, accountScope)
+            zoneId + (voice?.let { "|voice:${it.key}:$voiceState" } ?: "") + (mediaType?.let { "|media:$it" } ?: "") +
+                "|background:${background.revision}:$backgroundReady|settings:$settingsFingerprint", quoted, accountScope)
     }
 }
 

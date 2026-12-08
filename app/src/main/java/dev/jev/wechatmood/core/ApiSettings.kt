@@ -6,13 +6,33 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 class ApiSettings private constructor(val endpoint: String, val apiKey: String,
     val provider: JevProvider, val model: String) {
     val isConfigured get() = apiKey.isNotBlank()
+    val usesGeminiDecisions: Boolean get() = provider == JevProvider.GEMINI_DECISION ||
+        (provider == JevProvider.CUSTOM && (model.contains("gemini-decision", ignoreCase = true) ||
+            endpoint.toHttpUrlOrNull()?.encodedPath?.trimEnd('/')?.endsWith("/decisions") == true))
+    val usesGoogleApiKeyHeader: Boolean get() = usesGeminiDecisions &&
+        endpoint.toHttpUrlOrNull()?.host != "openrouter.ai"
+    val supportsMultimodalImage: Boolean get() = usesGeminiDecisions
 
     companion object {
         const val DEFAULT_ENDPOINT = "https://api.typesafe.ai/v1/systemone"
 
         fun fromInput(endpoint: String, apiKey: String, providerId: String? = null, model: String = ""): ApiSettings {
             val provider = JevProvider.resolve(providerId, endpoint)
-            val address = if (provider == JevProvider.CUSTOM) endpoint.trim() else provider.endpoint
+            val trimmedEndpoint = endpoint.trim()
+            val address = when (provider) {
+                JevProvider.CUSTOM -> trimmedEndpoint
+                JevProvider.GEMINI_DECISION -> {
+                    if (trimmedEndpoint.isBlank()) provider.endpoint
+                    else {
+                        val detected = JevProvider.resolve(null, trimmedEndpoint)
+                        // Switching from another preset must not accidentally retain its platform URL.
+                        if (detected != JevProvider.CUSTOM && detected != JevProvider.GEMINI_DECISION) provider.endpoint
+                        else if (detected == JevProvider.GEMINI_DECISION) provider.endpoint
+                        else trimmedEndpoint
+                    }
+                }
+                else -> provider.endpoint
+            }
             val url = address.toHttpUrlOrNull()
             require(url != null && url.username.isEmpty() && url.password.isEmpty()) {
                 "请填写完整的 HTTP 或 HTTPS 接口地址，地址中不要包含账号密码"

@@ -16,10 +16,15 @@ enum class JevProvider(
     VERCEL("vercel", "Vercel AI Gateway", "https://ai-gateway.vercel.sh/typesafe/v1/systemone", "typesafe-ai/jev",
         "https://vercel.com/d?title=AI+Gateway+API+Keys&to=%2F%5Bteam%5D%2F~%2Fai-gateway%2Fapi-keys", "https://vercel.com/docs/ai-gateway/sdks-and-apis/typesafe",
         "1. 注册或登录 Vercel，进入 AI Gateway → API Keys → Create key。\n2. 创建 AI Gateway Key，不是普通 Vercel 访问令牌。按平台提示绑定信用卡，确认可用额度。\n3. 复制 Key 到下方，保存并检测连接。"),
+    GEMINI_DECISION("gemini_decision", "Google Gemini Decision 1", "https://generativelanguage.googleapis.com/v1beta/decisions", "gemini-decision-1",
+        "https://aistudio.google.com/apikey", "https://ai.google.dev/gemini-api/docs/decisions-api",
+        "1. 打开 Google AI Studio，登录并创建 API Key（含 Free Tier 免费额度）。\n2. 默认直连 Google 官方接口；如需走反代/中转，可在下方修改接口地址。\n3. 粘贴 Key，保存并检测连接；支持原生结合微信图片与表情包分析情绪。"),
     CUSTOM("custom", "自定义 Jev 兼容接口", "", "jev-1.13.0",
         null, "https://docs.typesafe.ai/introduction/quickstart",
-        "向服务商申请 Key，并获取完整接口地址和模型名。服务需兼容 Jev 的 state、questions 与概率响应；普通聊天接口不能直接使用。"),
+        "向服务商申请 Key，并获取完整接口地址和模型名。服务需兼容 Jev 的 state、questions 或 Gemini Decisions 协议；普通聊天接口不能直接使用。"),
     ;
+
+    val allowsCustomEndpoint: Boolean get() = this == CUSTOM || this == GEMINI_DECISION
 
     companion object {
         fun resolve(id: String?, endpoint: String): JevProvider {
@@ -32,12 +37,14 @@ enum class JevProvider(
                 "api.typesafe.ai" -> setOf("", "/v1", "/v1/systemone")
                 "openrouter.ai" -> setOf("", "/api", "/api/v1", "/api/v1/systemone", "/api/alpha/decisions", "/api/v1/chat/completions")
                 "ai-gateway.vercel.sh" -> setOf("", "/v1", "/v1/evaluate", "/v1/chat/completions", "/typesafe", "/typesafe/v1/systemone")
+                "generativelanguage.googleapis.com" -> setOf("", "/v1beta", "/v1beta/decisions")
                 else -> return CUSTOM
             }
             if (url.encodedPath.trimEnd('/') !in paths) return CUSTOM
             return when (url.host) {
                 "api.typesafe.ai" -> TYPESAFE
                 "openrouter.ai" -> OPENROUTER
+                "generativelanguage.googleapis.com" -> GEMINI_DECISION
                 else -> VERCEL
             }
         }

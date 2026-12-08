@@ -12,6 +12,7 @@ class RuntimeSettings(val revision: Long,
     val emotionLlm get() = if (emotion.reuseReply) reply else intent.llm
     val canGenerateReply get() = reply.isConfigured
     val canAnalyze get() = if (emotion.source == EmotionSource.LLM) emotionLlm.isConfigured else api.isConfigured
+    val supportsMultimodalImage get() = emotion.source == EmotionSource.JEV && api.supportsMultimodalImage
     private val fingerprint: String by lazy { if (emotion.source == EmotionSource.LLM)
         AnalysisCacheKey.digest("llm-emotion-v1", generation, emotionLlm.endpoint, emotionLlm.apiKey, emotionLlm.model)
         else AnalysisCacheKey.digest("jev-intent-v2", generation, api.endpoint, api.apiKey, api.model, intent.route.id,

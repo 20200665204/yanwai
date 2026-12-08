@@ -25,6 +25,15 @@
 - 原生 `/v1/evaluate` 与兼容路径的命名存在差异；本应用保留 Jev `criteria`、`probabilities`、`confidence` 的原生格式。
 - 不将限时免费活动写成永久承诺，以账户控制台计费为准。
 
+## Google Gemini Decision 1
+
+1. 打开 [Google AI Studio API Keys](https://aistudio.google.com/apikey)，登录并创建 API Key（支持 Free Tier 免费额度）。
+2. 言外选择「Google Gemini Decision 1」，粘贴 Key 并检测连接。默认直连官方接口；如需通过反代/中转访问，可直接修改页面上的接口地址。
+3. 选用此渠道时，会自动解锁微信图片与表情包的多模态情绪分析（低分辨率传图，兼顾速度与 Token 成本）。
+
+- [Gemini Decisions API 文档](https://ai.google.dev/gemini-api/docs/decisions-api)
+- POST `https://generativelanguage.googleapis.com/v1beta/decisions`，模型 `gemini-decision-1`，使用 `x-goog-api-key` 鉴权。
+
 ## Jev 官方 · TypeSafe
 
 1. 打开 [TypeSafe 控制台](https://console.typesafe.ai/)，注册或登录。

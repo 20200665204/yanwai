@@ -219,13 +219,18 @@ class MainActivity : AppCompatActivity() {
             prefs.getString("channel_${selectedProvider.id}_key", "").orEmpty(),
             prefs.getString("channel_${selectedProvider.id}_model", selectedProvider.model).orEmpty())
         val custom = selectedProvider == JevProvider.CUSTOM
+        val editableEndpoint = selectedProvider.allowsCustomEndpoint
         binding.inputProvider.setText(selectedProvider.label, false)
-        binding.inputApiBase.setText(if (custom) draft.endpoint else selectedProvider.endpoint)
+        binding.inputApiBase.setText(if (editableEndpoint) draft.endpoint.ifBlank { selectedProvider.endpoint } else selectedProvider.endpoint)
         binding.inputApiModel.setText(if (custom) draft.model else selectedProvider.model)
         binding.inputApiKey.setText(draft.key)
-        binding.layoutApiBase.isEnabled = custom
-        binding.layoutApiBase.visibility = if (custom) View.VISIBLE else View.GONE
-        binding.layoutApiBase.helperText = if (custom) "请填写完整 Jev 兼容接口地址，不会自动补路径。" else "已按渠道匹配，无需手动修改。"
+        binding.layoutApiBase.isEnabled = editableEndpoint
+        binding.layoutApiBase.visibility = if (editableEndpoint) View.VISIBLE else View.GONE
+        binding.layoutApiBase.helperText = when (selectedProvider) {
+            JevProvider.CUSTOM -> "请填写完整 Jev 或 Gemini Decisions 接口地址，不会自动补路径。"
+            JevProvider.GEMINI_DECISION -> "默认直连 Google 官方；若使用反代/中转，直接修改此处完整地址，留空则恢复官方。"
+            else -> "已按渠道匹配，无需手动修改。"
+        }
         binding.layoutApiModel.visibility = if (custom) View.VISIBLE else View.GONE
         binding.textProviderGuide.text = selectedProvider.guide
         binding.buttonGetKey.visibility = if (selectedProvider.keyUrl == null) View.GONE else View.VISIBLE
@@ -420,7 +425,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 binding.buttonTestModel.isEnabled = true
                 binding.layoutProvider.isEnabled = true
-                binding.layoutApiBase.isEnabled = selectedProvider == JevProvider.CUSTOM
+                binding.layoutApiBase.isEnabled = selectedProvider.allowsCustomEndpoint
                 binding.layoutApiKey.isEnabled = true
                 binding.layoutApiModel.isEnabled = true
                 binding.buttonTestModel.text = if (probeState == ProbeState.FAILED) "重试连接检测" else "重新检测 JEV"
